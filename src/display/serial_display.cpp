@@ -15,6 +15,13 @@ void SerialDisplay::showConnecting(const String& ssid) {
     Serial.printf("[DISPLAY] Подключение к Wi-Fi сети '%s'...\n", ssid.c_str());
 }
 
+void SerialDisplay::showSetupPortal(const String& ssid, const String& password, const String& url) {
+    Serial.println("\n[DISPLAY] Режим настройки устройства");
+    Serial.printf("  Wi-Fi сеть: %s\n", ssid.c_str());
+    Serial.printf("  Пароль:     %s\n", password.c_str());
+    Serial.printf("  Страница:   %s\n", url.c_str());
+}
+
 void SerialDisplay::showConnected(const String& ip) {
     Serial.printf("[DISPLAY] Подключено к сети! IP: %s\n", ip.c_str());
 }

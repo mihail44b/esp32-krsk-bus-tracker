@@ -1,13 +1,13 @@
 #include "wifi_manager.h"
 
-WiFiManager::WiFiManager()
-    : _ssid(nullptr),
-      _password(nullptr),
+WiFiManager::WiFiManager(unsigned long reconnectInterval)
+    : _ssid(""),
+      _password(""),
       _lastReconnectAttempt(0),
-      _reconnectInterval(10000),
+      _reconnectInterval(reconnectInterval),
       _wasConnected(false) {}
 
-bool WiFiManager::begin(const char* ssid, const char* password, unsigned long timeoutMs) {
+bool WiFiManager::begin(const String& ssid, const String& password, unsigned long timeoutMs) {
     _ssid = ssid;
     _password = password;
     _wasConnected = false;
@@ -18,8 +18,13 @@ bool WiFiManager::begin(const char* ssid, const char* password, unsigned long ti
     WiFi.disconnect(true);
     delay(100);
 
-    Serial.printf("[WiFi] Подключение к SSID: %s ...\n", _ssid);
-    WiFi.begin(_ssid, _password);
+    if (_ssid.length() == 0) {
+        Serial.println("[WiFi] SSID не задан. Запускается режим первоначальной настройки.");
+        return false;
+    }
+
+    Serial.printf("[WiFi] Подключение к SSID: %s ...\n", _ssid.c_str());
+    WiFi.begin(_ssid.c_str(), _password.c_str());
 
     unsigned long start = millis();
     while (WiFi.status() != WL_CONNECTED && (millis() - start < timeoutMs)) {
@@ -40,6 +45,10 @@ bool WiFiManager::begin(const char* ssid, const char* password, unsigned long ti
 }
 
 void WiFiManager::update() {
+    if (_ssid.length() == 0) {
+        return;
+    }
+
     bool currentConnected = (WiFi.status() == WL_CONNECTED);
 
     if (currentConnected && !_wasConnected) {
@@ -57,7 +66,7 @@ void WiFiManager::update() {
         unsigned long now = millis();
         if (now - _lastReconnectAttempt >= _reconnectInterval) {
             _lastReconnectAttempt = now;
-            Serial.printf("[WiFi] Попытка переподключения к %s...\n", _ssid ? _ssid : "N/A");
+            Serial.printf("[WiFi] Попытка переподключения к %s...\n", _ssid.c_str());
             WiFi.disconnect();
             WiFi.reconnect();
         }

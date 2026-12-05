@@ -8,6 +8,7 @@ public:
 
     bool init() override;
     void showConnecting(const String& ssid) override;
+    void showSetupPortal(const String& ssid, const String& password, const String& url) override;
     void showConnected(const String& ip) override;
     void showLoading() override;
     void showArrivals(const String& stopId, const String& systemTime, const std::vector<ArrivalPrediction>& arrivals) override;

@@ -4,26 +4,48 @@
 #if __has_include("config.h")
     #include "config.h"
 #elif __has_include("config.example.h")
-    #warning "Внимание: используется config.example.h! Создайте include/config.h со своими учетными данными Wi-Fi."
+    #warning "Используется config.example.h; Wi-Fi и ID остановки настраиваются через веб-портал."
     #include "config.example.h"
 #else
-    #error "Файл конфигурации не найден! Скопируйте include/config.example.h в include/config.h"
+    #error "Файл конфигурации не найден! Добавьте include/config.h или include/config.example.h"
 #endif
 
 #include "network/wifi_manager.h"
+#include "network/setup_portal.h"
 #include "api/kgt_api_client.h"
+#include "settings/device_settings.h"
 #include "display/serial_display.h"
 #include "display/lcd1602_display.h"
 #include "display/st7789_display.h"
 
 // Сервисные компоненты
-static WiFiManager wifiManager;
+static DeviceSettingsStore settingsStore;
+static DeviceSettings settings;
+static WiFiManager wifiManager(WIFI_RECONNECT_DELAY);
+static SetupPortal setupPortal(settings, settingsStore);
 static KgtApiClient apiClient(KGT_API_URL, KGT_API_SID, HTTP_TIMEOUT_MS);
 static std::unique_ptr<DisplayBase> display;
 
 // Таймеры
 static unsigned long lastUpdateMillis = 0;
+static unsigned long disconnectedSinceMillis = 0;
+static unsigned long lastSetupApAttemptMillis = 0;
 static const unsigned long updateInterval = UPDATE_INTERVAL_MS;
+
+static void startSetupAccessPoint() {
+    if (setupPortal.isAccessPointActive()) return;
+    lastSetupApAttemptMillis = millis();
+
+    if (setupPortal.startAccessPoint()) {
+        display->showSetupPortal(
+            setupPortal.getAccessPointName(),
+            settings.setupPassword,
+            "http://192.168.4.1"
+        );
+    } else {
+        display->showError("Setup AP failed");
+    }
+}
 
 void setup() {
     Serial.begin(SERIAL_BAUD_RATE);
@@ -52,14 +74,33 @@ void setup() {
 
     display->init();
 
+    if (!settingsStore.load(settings, KGT_STOP_ID)) {
+        Serial.println("[MAIN] Не удалось прочитать NVS; используется режим первичной настройки.");
+        settings.stopId = KGT_STOP_ID;
+    }
+
     // Подключение к Wi-Fi
-    display->showConnecting(WIFI_SSID);
-    bool connected = wifiManager.begin(WIFI_SSID, WIFI_PASSWORD, WIFI_CONNECT_TIMEOUT);
+    bool connected = false;
+    if (settings.hasWifi()) {
+        display->showConnecting(settings.wifiSsid);
+        connected = wifiManager.begin(settings.wifiSsid, settings.wifiPassword, WIFI_CONNECT_TIMEOUT);
+    } else {
+        Serial.println("[MAIN] Wi-Fi ещё не настроен — запускается портал настройки.");
+    }
 
     if (connected) {
         display->showConnected(wifiManager.getIP());
+        setupPortal.startOnStation();
     } else {
-        display->showError("Wi-Fi Error!");
+        startSetupAccessPoint();
+        if (settings.hasWifi()) {
+            display->showError("Wi-Fi unavailable; setup portal is active");
+            display->showSetupPortal(
+                setupPortal.getAccessPointName(),
+                settings.setupPassword,
+                "http://192.168.4.1"
+            );
+        }
     }
 }
 
@@ -67,8 +108,22 @@ void loop() {
     // Фоновое поддержание Wi-Fi соединения (авто-реконнект)
     wifiManager.update();
 
+    // Если сохранённая сеть пропала, через таймаут поднимаем резервный портал.
+    if (!wifiManager.isConnected()) {
+        if (disconnectedSinceMillis == 0) disconnectedSinceMillis = millis();
+        if (!setupPortal.isAccessPointActive() &&
+            millis() - disconnectedSinceMillis >= WIFI_CONNECT_TIMEOUT &&
+            (lastSetupApAttemptMillis == 0 ||
+             millis() - lastSetupApAttemptMillis >= WIFI_RECONNECT_DELAY)) {
+            startSetupAccessPoint();
+        }
+    } else {
+        disconnectedSinceMillis = 0;
+    }
+
     // Фоновое обновление экрана (прокрутка страниц автобусов)
     display->update();
+    setupPortal.handleClient();
 
     if (!wifiManager.isConnected()) {
         delay(100);
@@ -82,13 +137,13 @@ void loop() {
 
         display->showLoading();
 
-        StopArrivalsResult result = apiClient.getStopArrivals(KGT_STOP_ID);
+        StopArrivalsResult result = apiClient.getStopArrivals(settings.stopId);
 
         if (result.success) {
             if (result.predictions.empty()) {
-                display->showEmpty(KGT_STOP_ID, result.systemTime);
+                display->showEmpty(settings.stopId, result.systemTime);
             } else {
-                display->showArrivals(KGT_STOP_ID, result.systemTime, result.predictions);
+                display->showArrivals(settings.stopId, result.systemTime, result.predictions);
             }
         } else {
             display->showError(result.errorMessage);
@@ -97,4 +152,3 @@ void loop() {
 
     delay(50); // Небольшая задержка для FreeRTOS и плавности loop
 }
-

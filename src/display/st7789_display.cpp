@@ -105,6 +105,40 @@ void St7789Display::showConnecting(const String& ssid) {
     Serial.printf("[ST7789] Подключение к Wi-Fi: %s\n", ssid.c_str());
 }
 
+void St7789Display::showSetupPortal(const String& ssid, const String& password, const String& url) {
+    if (!_tft) return;
+    _hasActiveArrivals = false;
+
+    _tft->fillScreen(COLOR_BG);
+    _tft->fillRoundRect(8, 8, 304, 154, 8, COLOR_CARD_BG);
+    _tft->drawRoundRect(8, 8, 304, 154, 8, COLOR_CARD_BORDER);
+
+    _tft->setTextColor(ST77XX_CYAN);
+    _tft->setTextSize(2);
+    _tft->setCursor(20, 20);
+    _tft->print("Wi-Fi Setup");
+
+    _tft->setTextSize(1);
+    _tft->setTextColor(ST77XX_WHITE);
+    _tft->setCursor(20, 54);
+    _tft->print("Connect to network:");
+    _tft->setTextColor(ST77XX_YELLOW);
+    _tft->setCursor(20, 68);
+    _tft->print(ssid);
+
+    _tft->setTextColor(ST77XX_WHITE);
+    _tft->setCursor(20, 88);
+    _tft->printf("Password: %s", password.c_str());
+    _tft->setTextColor(COLOR_TEXT_MUTED);
+    _tft->setCursor(20, 112);
+    _tft->printf("Open %s", url.c_str());
+    _tft->setCursor(20, 132);
+    _tft->print("Enter Wi-Fi and stop ID");
+
+    Serial.printf("[ST7789] Настройка: сеть %s, пароль %s, страница %s\n",
+                  ssid.c_str(), password.c_str(), url.c_str());
+}
+
 void St7789Display::showConnected(const String& ip) {
     if (!_tft) return;
 
@@ -278,6 +312,12 @@ void St7789Display::renderPageIndicators(size_t activePage, size_t totalPages) {
 void St7789Display::renderCurrentPage() {
     if (!_tft) return;
 
+    // Защита от микросброса контроллера из-за неплотных контактов:
+    // Будим контроллер и включаем дисплей при каждой отрисовке
+    _tft->sendCommand(ST77XX_SLPOUT);
+    delay(5);
+    _tft->sendCommand(ST77XX_DISPON);
+
     _tft->fillScreen(COLOR_BG);
     renderHeader(_stopId, _systemTime);
 
@@ -322,6 +362,9 @@ void St7789Display::showEmpty(const String& stopId, const String& systemTime) {
     _hasActiveArrivals = false;
     _arrivals.clear();
 
+    _tft->sendCommand(ST77XX_SLPOUT);
+    _tft->sendCommand(ST77XX_DISPON);
+
     _tft->fillScreen(COLOR_BG);
     renderHeader(stopId, systemTime);
 
@@ -342,6 +385,9 @@ void St7789Display::showEmpty(const String& stopId, const String& systemTime) {
 void St7789Display::showError(const String& errorMessage) {
     if (!_tft) return;
     _hasActiveArrivals = false;
+
+    _tft->sendCommand(ST77XX_SLPOUT);
+    _tft->sendCommand(ST77XX_DISPON);
 
     _tft->fillScreen(COLOR_BG);
     renderHeader("ERR", "--:--");
@@ -364,16 +410,18 @@ void St7789Display::showError(const String& errorMessage) {
 }
 
 void St7789Display::update() {
-    if (!_hasActiveArrivals || _arrivals.size() <= 3) {
+    if (!_hasActiveArrivals) {
         return;
     }
 
     unsigned long now = millis();
     if (now - _lastPageSwitch >= _pageRotateMs) {
         _lastPageSwitch = now;
-        _currentPageIndex += 3;
-        if (_currentPageIndex >= _arrivals.size()) {
-            _currentPageIndex = 0;
+        if (_arrivals.size() > 3) {
+            _currentPageIndex += 3;
+            if (_currentPageIndex >= _arrivals.size()) {
+                _currentPageIndex = 0;
+            }
         }
         renderCurrentPage();
     }

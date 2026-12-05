@@ -24,6 +24,11 @@ public:
     virtual void showConnecting(const String& ssid) = 0;
 
     /**
+     * @brief Показать реквизиты точки доступа и адрес страницы настройки
+     */
+    virtual void showSetupPortal(const String& ssid, const String& password, const String& url) = 0;
+
+    /**
      * @brief Индикация успешного подключения к сети
      */
     virtual void showConnected(const String& ip) = 0;

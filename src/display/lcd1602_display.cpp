@@ -86,6 +86,14 @@ void Lcd1602Display::showConnecting(const String& ssid) {
     Serial.printf("[LCD1602] Подключение к Wi-Fi: %s\n", ssid.c_str());
 }
 
+void Lcd1602Display::showSetupPortal(const String& ssid, const String& password, const String& url) {
+    _hasActiveArrivals = false;
+    printPadded(0, ssid);
+    printPadded(1, "PW:" + password);
+    Serial.printf("[LCD1602] Подключитесь к %s, пароль %s; страница: %s\n",
+                  ssid.c_str(), password.c_str(), url.c_str());
+}
+
 void Lcd1602Display::showConnected(const String& ip) {
     _hasActiveArrivals = false;
     printPadded(0, "WiFi Connected!");

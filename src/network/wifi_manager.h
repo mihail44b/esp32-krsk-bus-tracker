@@ -5,7 +5,7 @@
 
 class WiFiManager {
 public:
-    WiFiManager();
+    explicit WiFiManager(unsigned long reconnectInterval = 10000);
 
     /**
      * @brief Инициализация Wi-Fi и первичное подключение с таймаутом
@@ -14,7 +14,7 @@ public:
      * @param timeoutMs Максимальное время ожидания подключения (мс)
      * @return true если подключение успешно, false если таймаут
      */
-    bool begin(const char* ssid, const char* password, unsigned long timeoutMs = 20000);
+    bool begin(const String& ssid, const String& password, unsigned long timeoutMs = 20000);
 
     /**
      * @brief Неблокирующая проверка соединения и авто-переподключение.
@@ -38,8 +38,8 @@ public:
     int getRSSI() const;
 
 private:
-    const char* _ssid;
-    const char* _password;
+    String _ssid;
+    String _password;
     unsigned long _lastReconnectAttempt;
     unsigned long _reconnectInterval;
     bool _wasConnected;
